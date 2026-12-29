@@ -250,7 +250,7 @@ export function getTickAtSqrtRatio(sqrtRatioX96: bigint): number {
 
 /**
  * Convert sqrtPriceX96 to a human-readable price
- * Uses BigInt arithmetic throughout to avoid precision loss with Q96
+ * Squares the Q64.96 input exactly before converting to a number.
  *
  * @param sqrtPriceX96 The sqrt price as a Q64.96 fixed point number
  * @param decimals0 Decimals of token0
@@ -264,28 +264,11 @@ export function sqrtPriceX96ToPrice(
   decimals1: number,
   token0IsBase = true,
 ): number {
-  // Calculate price using BigInt: price = (sqrtPriceX96)^2 / Q192 * 10^(decimals1 - decimals0)
-  // We scale by PRICE_PRECISION to maintain precision before converting to Number
-  const sqrtPriceSquared = sqrtPriceX96 * sqrtPriceX96;
-
-  // Apply decimal adjustment using BigInt
-  const decimalDiff = decimals1 - decimals0;
-  let adjustedPrice: bigint;
-
-  if (decimalDiff >= 0) {
-    // Multiply by 10^decimalDiff, scale by PRICE_PRECISION
-    const decimalMultiplier = 10n ** BigInt(decimalDiff);
-    adjustedPrice =
-      (sqrtPriceSquared * decimalMultiplier * PRICE_PRECISION) / Q192;
-  } else {
-    // Divide by 10^|decimalDiff|, scale by PRICE_PRECISION
-    const decimalDivisor = 10n ** BigInt(-decimalDiff);
-    adjustedPrice =
-      (sqrtPriceSquared * PRICE_PRECISION) / (Q192 * decimalDivisor);
-  }
-
-  // Convert to Number, accounting for precision scaling
-  const price = Number(adjustedPrice) / Number(PRICE_PRECISION);
+  // A uint160 squared fits within the exponent range of a JS number.
+  // Divide by the power of two before applying the decimal adjustment so
+  // integer division never truncates small prices to zero.
+  const rawPrice = Number(sqrtPriceX96 * sqrtPriceX96) / Number(Q192);
+  const price = rawPrice * 10 ** (decimals1 - decimals0);
 
   return token0IsBase ? price : 1 / price;
 }
