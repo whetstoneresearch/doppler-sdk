@@ -57,6 +57,24 @@ describe('tickMath', () => {
   });
 
   describe('sqrtPriceX96ToPrice', () => {
+    it('preserves prices below 1e-18 in both quote directions', () => {
+      // (2^64 / 2^96)^2 = 2^-64, exactly representable as a number.
+      const sqrtPriceX96 = 1n << 64n;
+      expect(sqrtPriceX96ToPrice(sqrtPriceX96, 18, 18)).toBe(2 ** -64);
+      expect(sqrtPriceX96ToPrice(sqrtPriceX96, 18, 18, false)).toBe(2 ** 64);
+    });
+
+    it('does not truncate low prices to a multiple of 1e-18', () => {
+      expect(sqrtPriceX96ToPrice(1n << 67n, 18, 18)).toBe(2 ** -58);
+    });
+
+    it('keeps small tick prices finite and positive in both directions', () => {
+      const price = tickToPrice(-500000, 18, 18);
+      const inverse = tickToPrice(-500000, 18, 18, false);
+      expect(price).toBeGreaterThan(0);
+      expect(price * inverse).toBeCloseTo(1, 12);
+    });
+
     it('should convert sqrt price to human readable price', () => {
       // At tick 0, sqrtPriceX96 = Q96, price should be 1
       const price = sqrtPriceX96ToPrice(Q96, 18, 18);
